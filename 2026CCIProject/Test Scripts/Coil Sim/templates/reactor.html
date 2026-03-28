@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Reactor Core Monitor</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      body {
+        font-family: "Courier New", monospace;
+        background: #0a0a0f;
+        color: #00ff88;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 30px 20px;
+      }
+
+      /* ── Header ── */
+      header {
+        width: 100%;
+        max-width: 860px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #1a3a2a;
+        padding-bottom: 14px;
+        margin-bottom: 30px;
+      }
+      header h1 {
+        font-size: 1rem;
+        letter-spacing: 3px;
+        color: #00ff88;
+      }
+      header a {
+        font-size: 0.75rem;
+        color: #555;
+        text-decoration: none;
+        letter-spacing: 1px;
+      }
+      header a:hover { color: #00ff88; }
+
+      /* ── Status Banner ── */
+      #status-banner {
+        width: 100%;
+        max-width: 860px;
+        padding: 10px 20px;
+        border-radius: 6px;
+        text-align: center;
+        font-size: 0.85rem;
+        letter-spacing: 3px;
+        font-weight: bold;
+        margin-bottom: 30px;
+        transition: background 0.4s, color 0.4s;
+        background: #0d2a1a;
+        color: #00ff88;
+        border: 1px solid #00ff8833;
+      }
+      #status-banner.warning {
+        background: #2a1f00;
+        color: #ffcc00;
+        border-color: #ffcc0044;
+      }
+      #status-banner.critical {
+        background: #2a0d00;
+        color: #ff6600;
+        border-color: #ff660044;
+        animation: pulse-orange 1s infinite;
+      }
+      #status-banner.meltdown {
+        background: #2a0000;
+        color: #ff0000;
+        border-color: #ff000066;
+        animation: pulse-red 0.5s infinite;
+      }
+      @keyframes pulse-orange {
+        0%, 100% { box-shadow: 0 0 10px #ff660033; }
+        50%       { box-shadow: 0 0 30px #ff6600aa; }
+      }
+      @keyframes pulse-red {
+        0%, 100% { box-shadow: 0 0 10px #ff000055; }
+        50%       { box-shadow: 0 0 40px #ff0000cc; }
+      }
+
+      /* ── Main Grid ── */
+      .dashboard {
+        width: 100%;
+        max-width: 860px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+
+      /* ── Panels ── */
+      .panel {
+        background: #0d0d18;
+        border: 1px solid #1a2a1a;
+        border-radius: 10px;
+        padding: 20px;
+      }
+      .panel h2 {
+        font-size: 0.7rem;
+        letter-spacing: 3px;
+        color: #446644;
+        margin-bottom: 16px;
+        border-bottom: 1px solid #1a2a1a;
+        padding-bottom: 8px;
+      }
+
+      /* ── Temperature Gauge ── */
+      .temp-display {
+        text-align: center;
+      }
+      .temp-value {
+        font-size: 3.5rem;
+        font-weight: bold;
+        color: #00ff88;
+        transition: color 0.4s;
+        line-height: 1;
+      }
+      .temp-value.warning  { color: #ffcc00; }
+      .temp-value.critical { color: #ff6600; }
+      .temp-value.meltdown { color: #ff0000; }
+      .temp-unit {
+        font-size: 1rem;
+        color: #446644;
+        margin-top: 4px;
+      }
+
+      /* ── Gauge Bar ── */
+      .gauge-wrap {
+        margin-top: 20px;
+        position: relative;
+        height: 18px;
+        background: #1a1a2a;
+        border-radius: 9px;
+        overflow: hidden;
+      }
+      .gauge-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 9px;
+        transition: width 0.8s ease, background 0.4s;
+        background: #00ff88;
+      }
+      .gauge-fill.warning  { background: #ffcc00; }
+      .gauge-fill.critical { background: #ff6600; }
+      .gauge-fill.meltdown { background: #ff0000; }
+      .gauge-labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.6rem;
+        color: #334433;
+        margin-top: 4px;
+      }
+
+      /* ── Pump Control ── */
+      .pump-status {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+      }
+      .pump-indicator {
+        width: 90px;
+        height: 90px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        font-weight: bold;
+        letter-spacing: 2px;
+        transition: background 0.4s, box-shadow 0.4s;
+        background: #1a0a0a;
+        color: #553333;
+        border: 2px solid #2a1a1a;
+      }
+      .pump-indicator.active {
+        background: #0a2a1a;
+        color: #00ff88;
+        border-color: #00ff8844;
+        box-shadow: 0 0 20px #00ff8855;
+      }
+      .pump-buttons {
+        display: flex;
+        gap: 10px;
+      }
+      .pump-btn {
+        padding: 8px 18px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-family: "Courier New", monospace;
+        font-size: 0.75rem;
+        font-weight: bold;
+        letter-spacing: 2px;
+        transition: opacity 0.2s, box-shadow 0.2s;
+      }
+      .pump-btn:active { opacity: 0.6; }
+      .pump-btn.start {
+        background: #0a3a1a;
+        color: #00ff88;
+        border: 1px solid #00ff8844;
+      }
+      .pump-btn.start:hover { box-shadow: 0 0 12px #00ff8844; }
+      .pump-btn.stop {
+        background: #3a0a0a;
+        color: #ff4444;
+        border: 1px solid #ff444444;
+      }
+      .pump-btn.stop:hover { box-shadow: 0 0 12px #ff444444; }
+
+      /* ── Log ── */
+      .log-box {
+        height: 160px;
+        overflow-y: auto;
+        font-size: 0.7rem;
+        color: #446644;
+        line-height: 1.8;
+        scrollbar-width: thin;
+        scrollbar-color: #1a3a1a transparent;
+      }
+      .log-box .log-warn     { color: #ffcc00; }
+      .log-box .log-critical { color: #ff6600; }
+      .log-box .log-danger   { color: #ff0000; }
+      .log-box .log-ok       { color: #00ff88; }
+
+      /* ── Readouts ── */
+      .readout-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .readout {
+        background: #0a0a14;
+        border: 1px solid #1a1a2a;
+        border-radius: 6px;
+        padding: 10px;
+      }
+      .readout .r-label {
+        font-size: 0.6rem;
+        color: #334433;
+        letter-spacing: 2px;
+        margin-bottom: 4px;
+      }
+      .readout .r-value {
+        font-size: 1rem;
+        color: #00ff88;
+      }
+
+      /* ── Reset Button ── */
+      #reset-btn {
+        display: none;
+        margin-top: 20px;
+        padding: 12px 30px;
+        background: #1a0000;
+        color: #ff4444;
+        border: 1px solid #ff444466;
+        border-radius: 6px;
+        font-family: "Courier New", monospace;
+        font-size: 0.8rem;
+        letter-spacing: 3px;
+        cursor: pointer;
+      }
+      #reset-btn:hover { box-shadow: 0 0 20px #ff000044; }
+
+      /* ── Footer ── */
+      #last-updated {
+        margin-top: 24px;
+        font-size: 0.65rem;
+        color: #334433;
+        letter-spacing: 2px;
+      }
+
+      @media (max-width: 600px) {
+        .dashboard { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>⚛ REACTOR CORE MONITORING SYSTEM</h1>
+      <a href="/">← COIL MONITOR</a>
+    </header>
+
+    <div id="status-banner">● SYSTEM NORMAL — ALL PARAMETERS NOMINAL</div>
+
+    <div class="dashboard">
+
+      <!-- Temperature -->
+      <div class="panel">
+        <h2>CORE TEMPERATURE</h2>
+        <div class="temp-display">
+          <div class="temp-value" id="temp-val">---</div>
+          <div class="temp-unit">DEGREES CELSIUS</div>
+          <div class="gauge-wrap">
+            <div class="gauge-fill" id="gauge-fill"></div>
+          </div>
+          <div class="gauge-labels">
+            <span>0°</span>
+            <span>WARN</span>
+            <span>CRIT</span>
+            <span>1200°</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pump Control -->
+      <div class="panel">
+        <h2>PRIMARY COOLANT PUMP — RB01</h2>
+        <div class="pump-status">
+          <div class="pump-indicator" id="pump-indicator">OFF</div>
+          <div class="pump-buttons">
+            <button class="pump-btn start" onclick="setPump(true)">START</button>
+            <button class="pump-btn stop"  onclick="setPump(false)">STOP</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- System Readouts -->
+      <div class="panel">
+        <h2>SYSTEM READOUTS</h2>
+        <div class="readout-grid">
+          <div class="readout">
+            <div class="r-label">CORE STATUS</div>
+            <div class="r-value" id="r-status">--</div>
+          </div>
+          <div class="readout">
+            <div class="r-label">PUMP STATE</div>
+            <div class="r-value" id="r-pump">--</div>
+          </div>
+          <div class="readout">
+            <div class="r-label">SAFE LIMIT</div>
+            <div class="r-value">285 °C</div>
+          </div>
+          <div class="readout">
+            <div class="r-label">MELTDOWN AT</div>
+            <div class="r-value">1200 °C</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Event Log -->
+      <div class="panel">
+        <h2>EVENT LOG</h2>
+        <div class="log-box" id="log-box"></div>
+      </div>
+
+    </div>
+
+    <button id="reset-btn" onclick="resetReactor()">
+      ⚠ RESET SIMULATION
+    </button>
+
+    <div id="last-updated"></div>
+
+    <script>
+      let lastStatus = null;
+      const TEMP_MAX = 1200;
+
+      function timestamp() {
+        return new Date().toLocaleTimeString();
+      }
+
+      function log(msg, cls = "") {
+        const box = document.getElementById("log-box");
+        const line = document.createElement("div");
+        if (cls) line.className = cls;
+        line.textContent = `[${timestamp()}] ${msg}`;
+        box.prepend(line);
+        // Keep log from growing forever
+        while (box.children.length > 50) {
+          box.removeChild(box.lastChild);
+        }
+      }
+
+      async function setPump(value) {
+        try {
+          const res = await fetch("/write", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: "RB01", value }),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            log("WRITE FAILED: " + data.error, "log-danger");
+          } else {
+            log(
+              value ? "Coolant pump START command sent." : "Coolant pump STOP command sent.",
+              value ? "log-ok" : "log-warn"
+            );
+          }
+        } catch (e) {
+          log("ERROR: Could not reach server.", "log-danger");
+        }
+      }
+
+      async function resetReactor() {
+        await fetch("/reactor-reset", { method: "POST" });
+        log("Simulation reset by operator.", "log-ok");
+        document.getElementById("reset-btn").style.display = "none";
+      }
+
+      async function poll() {
+        try {
+          const res = await fetch("/reactor-status");
+          const d = await res.json();
+
+          const temp = d.temperature;
+          const pct  = Math.min((temp / TEMP_MAX) * 100, 100);
+          const cls  = d.status.toLowerCase();
+
+          // Temp value
+          const tempEl = document.getElementById("temp-val");
+          tempEl.textContent = temp.toFixed(1) + " °C";
+          tempEl.className = "temp-value " + cls;
+
+          // Gauge
+          const fill = document.getElementById("gauge-fill");
+          fill.style.width = pct + "%";
+          fill.className = "gauge-fill " + cls;
+
+          // Pump indicator
+          const pumpEl = document.getElementById("pump-indicator");
+          pumpEl.textContent = d.pump ? "RUNNING" : "OFF";
+          pumpEl.className = "pump-indicator" + (d.pump ? " active" : "");
+
+          // Readouts
+          document.getElementById("r-status").textContent = d.status;
+          document.getElementById("r-status").style.color =
+            cls === "normal"   ? "#00ff88" :
+            cls === "warning"  ? "#ffcc00" :
+            cls === "critical" ? "#ff6600" : "#ff0000";
+          document.getElementById("r-pump").textContent = d.pump ? "ONLINE" : "OFFLINE";
+
+          // Status banner
+          const banner = document.getElementById("status-banner");
+          banner.className = cls;
+          banner.textContent =
+            cls === "normal"   ? "● SYSTEM NORMAL — ALL PARAMETERS NOMINAL" :
+            cls === "warning"  ? "⚠ WARNING — ELEVATED CORE TEMPERATURE DETECTED" :
+            cls === "critical" ? "⚠ CRITICAL — EMERGENCY COOLING REQUIRED" :
+                                 "☢ MELTDOWN — CORE CONTAINMENT FAILURE";
+
+          // Log status changes
+          if (d.status !== lastStatus) {
+            if (d.status === "WARNING")  log("WARNING: Core temp exceeds 450°C.", "log-warn");
+            if (d.status === "CRITICAL") log("CRITICAL: Core temp exceeds 700°C! Start pump!", "log-critical");
+            if (d.status === "MELTDOWN") log("MELTDOWN: Core containment failure.", "log-danger");
+            if (d.status === "NORMAL" && lastStatus !== null)
+              log("Status returned to NORMAL.", "log-ok");
+            lastStatus = d.status;
+          }
+
+          // Meltdown reset button
+          document.getElementById("reset-btn").style.display =
+            d.meltdown ? "block" : "none";
+
+          document.getElementById("last-updated").textContent =
+            "LAST UPDATED: " + timestamp();
+        } catch (e) {
+          document.getElementById("last-updated").textContent =
+            "⚠ LOST CONNECTION TO SERVER";
+        }
+      }
+
+      log("System initialized. Awaiting operator input.", "log-ok");
+      poll();
+      setInterval(poll, 1000);
+    </script>
+  </body>
+</html>

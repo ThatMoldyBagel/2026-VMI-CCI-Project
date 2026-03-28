@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SEL-2411 Monitor</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Arial, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        margin: 0;
+        background: #1a1a1a;
+        color: white;
+      }
+      h1 {
+        margin-bottom: 10px;
+        font-size: 1.5rem;
+        color: #aaa;
+        letter-spacing: 2px;
+      }
+      .subtitle {
+        font-size: 0.8rem;
+        color: #555;
+        margin-bottom: 40px;
+      }
+      #grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        justify-content: center;
+        max-width: 700px;
+      }
+      .coil-card {
+        width: 140px;
+        height: 180px;
+        border-radius: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: #2a2a2a;
+        transition: background 0.3s, box-shadow 0.3s;
+        padding: 10px;
+      }
+      .coil-card .label {
+        font-size: 0.85rem;
+        color: #aaa;
+        letter-spacing: 1px;
+      }
+      .coil-card .state {
+        font-size: 1.6rem;
+        font-weight: bold;
+        color: #555;
+      }
+      .coil-card.on {
+        background: #1a7a1a;
+        box-shadow: 0 0 25px #00ff0055;
+      }
+      .coil-card.on .state {
+        color: #7fff7f;
+      }
+      .coil-card.off {
+        background: #7a1a1a;
+        box-shadow: 0 0 25px #ff000044;
+      }
+      .coil-card.off .state {
+        color: #ff8080;
+      }
+      .coil-card .error {
+        font-size: 0.7rem;
+        color: #ff6b6b;
+        text-align: center;
+        padding: 0 6px;
+      }
+      .coil-card .readonly-tag {
+        font-size: 0.65rem;
+        color: #555;
+        letter-spacing: 1px;
+      }
+      .btn-row {
+        display: flex;
+        gap: 6px;
+      }
+      .btn {
+        padding: 5px 10px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.75rem;
+        font-weight: bold;
+        transition: opacity 0.2s;
+      }
+      .btn:active {
+        opacity: 0.7;
+      }
+      .btn-on {
+        background: #2a7a2a;
+        color: #7fff7f;
+      }
+      .btn-off {
+        background: #7a2a2a;
+        color: #ff8080;
+      }
+      .btn:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+      }
+      #last-updated {
+        margin-top: 30px;
+        color: #444;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>SEL-2411 — Coil Monitor</h1>
+    <p class="subtitle">Read-only outputs shown without controls</p>
+    <div id="grid">
+      {% for name in coil_names %}
+      <div class="coil-card" id="card-{{ name }}">
+        <span class="label">{{ name }}</span>
+        <span class="state">--</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div id="last-updated"></div>
+
+    <script>
+      async function writeCoil(name, value) {
+        try {
+          const res = await fetch("/write", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, value }),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            alert(`Write failed: ${data.error}`);
+          }
+        } catch (e) {
+          alert("Could not reach server");
+        }
+      }
+
+      async function poll() {
+        try {
+          const res = await fetch("/status");
+          const data = await res.json();
+
+          for (const [name, info] of Object.entries(data)) {
+            const card = document.getElementById("card-" + name);
+            if (!card) continue;
+            const stateEl = card.querySelector(".state");
+
+            // Clear dynamic elements
+            card.querySelector(".error")?.remove();
+            card.querySelector(".btn-row")?.remove();
+            card.querySelector(".readonly-tag")?.remove();
+
+            if (info.error) {
+              card.className = "coil-card";
+              stateEl.textContent = "??";
+              const errEl = document.createElement("span");
+              errEl.className = "error";
+              errEl.textContent = info.error;
+              card.appendChild(errEl);
+            } else {
+              card.className = "coil-card " + (info.value ? "on" : "off");
+              stateEl.textContent = info.value ? "ON" : "OFF";
+
+              if (info.writable) {
+                const row = document.createElement("div");
+                row.className = "btn-row";
+
+                const onBtn = document.createElement("button");
+                onBtn.className = "btn btn-on";
+                onBtn.textContent = "SET";
+                onBtn.onclick = () => writeCoil(name, true);
+
+                const offBtn = document.createElement("button");
+                offBtn.className = "btn btn-off";
+                offBtn.textContent = "CLR";
+                offBtn.onclick = () => writeCoil(name, false);
+
+                row.appendChild(onBtn);
+                row.appendChild(offBtn);
+                card.appendChild(row);
+              } else {
+                const tag = document.createElement("span");
+                tag.className = "readonly-tag";
+                tag.textContent = "READ ONLY";
+                card.appendChild(tag);
+              }
+            }
+          }
+
+          document.getElementById("last-updated").textContent =
+            "Last updated: " + new Date().toLocaleTimeString();
+        } catch (e) {
+          document.getElementById("last-updated").textContent =
+            "⚠ Failed to reach server";
+        }
+      }
+
+      poll();
+      setInterval(poll, 1000);
+    </script>
+
+  <a href="/reactor" style="margin-top: 30px; color: #555; font-size: 0.8rem;">
+  ⚛ Open Reactor Simulator →
+  </a>
+
+  </body>
+</html>
