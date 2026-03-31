@@ -3,6 +3,28 @@ import time
 from flask import Flask, jsonify, render_template, request
 from pymodbus.client import ModbusTcpClient
 from pymodbus.exceptions import ModbusException
+import serial
+import json
+
+# Add this near the top with other imports
+try:
+    arduino = serial.Serial('COM3', 9600, timeout=1)  # Windows
+    # arduino = serial.Serial('/dev/ttyUSB0', 9600, timeout=1)  # Linux
+    # arduino = serial.Serial('/dev/tty.usbmodem14101', 9600, timeout=1)  # macOS
+    ARDUINO_CONNECTED = True
+except:
+    ARDUINO_CONNECTED = False
+    arduino = None
+
+# Add this function
+def send_to_arduino():
+    if ARDUINO_CONNECTED and arduino:
+        try:
+            pump_on = coil_states["RB01"].get("value", False)
+            data = f"TEMP:{reactor['temperature']:.1f},STATUS:{reactor['status']},MELTDOWN:{1 if reactor['meltdown'] else 0},PUMP:{1 if pump_on else 0}\n"
+            arduino.write(data.encode())
+        except Exception as e:
+            print(f"Arduino communication error: {e}")
 
 # --- Configuration ---
 HOST = "192.168.0.2"
@@ -73,20 +95,16 @@ def simulate_reactor():
     while True:
         if not reactor["meltdown"]:
             pump_on = coil_states["RB01"].get("value", False)
-
             noise = random.uniform(-TEMP_FLUCTUATION, TEMP_FLUCTUATION)
 
             if pump_on:
-                # Cool toward normal
                 if reactor["temperature"] > TEMP_NORMAL:
                     reactor["temperature"] -= TEMP_FALL_RATE
                 else:
                     reactor["temperature"] = TEMP_NORMAL + noise
             else:
-                # Heat rising
                 reactor["temperature"] += TEMP_RISE_RATE + noise
 
-            # Clamp and set status
             temp = reactor["temperature"]
 
             if temp >= TEMP_MELTDOWN:
@@ -100,6 +118,8 @@ def simulate_reactor():
             else:
                 reactor["status"] = "NORMAL"
 
+        # Send data to Arduino
+        send_to_arduino()
         time.sleep(1)
 
 
